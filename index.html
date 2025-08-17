@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>スキンアーカイブ</title>
+<style>
+  body{background:#111;color:#eee;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;margin:0}
+  h1{margin:0;padding:14px 16px;text-align:center;background:#191919;border-bottom:1px solid #2a2a2a}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;padding:16px}
+  .card{background:#1b1b1b;border:1px solid #2a2a2a;border-radius:12px;overflow:hidden;cursor:pointer;transition:transform .08s}
+  .card:active{transform:scale(.98)}
+  .card img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block}
+  .card .meta{padding:8px;text-align:center;color:#bbb}
+  /* modal */
+  .modal{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.85)}
+  .modal.open{display:grid}
+  .viewer{width:min(92vw,1100px);background:#0c0c0c;border:1px solid #2a2a2a;border-radius:14px;padding:12px;display:grid;gap:10px}
+  .top{display:flex;gap:8px;justify-content:space-between;align-items:center}
+  .btn{background:#222;border:1px solid #3a3a3a;color:#fff;border-radius:10px;padding:8px 12px;cursor:pointer}
+  .stage{position:relative;display:grid;place-items:center;background:#0f0f0f;border:1px solid #232323;border-radius:12px;overflow:hidden}
+  .stage img{max-width:100%;max-height:74vh;object-fit:contain}
+  .nav{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+  .nav button{pointer-events:auto;border:0;background:rgba(30,30,30,.6);padding:10px 14px;border-radius:10px;color:#fff;cursor:pointer;margin:10px}
+  .film{display:grid;grid-auto-flow:column;gap:8px;overflow:auto}
+  .film img{height:70px;aspect-ratio:1/1;object-fit:cover;border-radius:8px;border:2px solid transparent;cursor:pointer}
+  .film img.active{border-color:#6aa3ff}
+</style>
+</head>
+<body>
+  <h1>非人類学園卒業アルバム</h1>
+
+  <div class="grid" id="grid"></div>
+
+  <!-- Modal viewer -->
+  <div class="modal" id="modal" role="dialog" aria-modal="true">
+    <div class="viewer" id="viewer">
+      <div class="top">
+        <strong id="title"></strong>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="fsBtn" title="最大化/戻す">最大化</button>
+          <button class="btn" id="closeBtn">閉じる (Esc)</button>
+        </div>
+      </div>
+      <div class="stage" id="stageWrap">
+        <img id="stage" alt="">
+        <div class="nav">
+          <button id="prevBtn">◀</button>
+          <button id="nextBtn">▶</button>
+        </div>
+      </div>
+      <div class="film" id="film"></div>
+    </div>
+  </div>
+
+<script>
+// 一覧カードは tamako.png を表紙として使用
+// クリック後のギャラリーは tamakodefo + skin1..skin5
+const characters = [
+  {
+    name: "ヴィアティン",
+    cover: "images/viatin/viatin.png",
+    skins: [
+      "images/viatin/viatin.png",
+      "images/viatin/viatindefo.png",
+      "images/viatin/skin1.png",
+    ]
+  },
+
+{
+    name: "炎帝",
+    cover: "images/entei/entei.png",
+    skins: [
+      "images/entei/entei.png",
+      "images/entei/enteidefo.png",
+      "images/entei/skin1.png",
+      "images/enti/skin2.png",
+    ]
+  },
+
+{
+    name: "縁月",
+    cover: "images/engetu/engetu.png",
+    skins: [
+      "images/engetu/engetu.png", 
+      "images/engetu/engetudefo.png",
+      "images/engetu/skin1.png",
+      "images/engetu/skin2.png",
+      "images/engetu/skin3.png",
+    ]
+  },
+
+  {
+    name: "玉子",
+    cover: "images/tamako/tamako.png",
+    skins: [
+      "images/tamako/tamako.png", 
+      "images/tamako/tamakodefo.png",
+      "images/tamako/skin1.png",
+      "images/tamako/skin2.png",
+      "images/tamako/skin3.png",
+      "images/tamako/skin4.png",
+      "images/tamako/skin5.png"
+    ]
+  }
+];
+
+const grid = document.getElementById("grid");
+const modal = document.getElementById("modal");
+const viewer = document.getElementById("viewer");
+const title = document.getElementById("title");
+const stage = document.getElementById("stage");
+const film = document.getElementById("film");
+const closeBtn = document.getElementById("closeBtn");
+const prevBtn = document.getElementById("prevBtn");
+const nextBtn = document.getElementById("nextBtn");
+const fsBtn = document.getElementById("fsBtn");
+
+function makeCard(c){
+  const el = document.createElement("article");
+  el.className = "card";
+  const cover = c.cover || c.skins[0];
+  el.innerHTML = `<img src="${cover}" alt="${c.name}">
+                  <div class="meta">${c.name}（${c.skins.length}枚）</div>`;
+  el.onclick = ()=> openModal(c);
+  return el;
+}
+characters.forEach(c => grid.appendChild(makeCard(c)));
+
+let cur = { name:"", skins:[], i:0 };
+
+function openModal(c){
+  cur = { name:c.name, skins:c.skins.slice(), i:0 };
+  title.textContent = `${cur.name} のスキン`;
+  buildFilm();
+  show(0);
+  modal.classList.add("open");
+  document.body.style.overflow = "hidden";
+}
+function closeModal(){
+  modal.classList.remove("open");
+  document.body.style.overflow = "";
+  // フルスクリーン中なら戻す
+  if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+}
+function show(i){
+  if (!cur.skins.length) return;
+  cur.i = (i + cur.skins.length) % cur.skins.length;
+  stage.src = cur.skins[cur.i];
+  stage.alt = `${cur.name} ${cur.i+1}/${cur.skins.length}`;
+  [...film.children].forEach((img, idx)=> img.classList.toggle("active", idx===cur.i));
+}
+function buildFilm(){
+  film.innerHTML = "";
+  cur.skins.forEach((src, idx)=>{
+    const img = document.createElement("img");
+    img.src = src; img.alt = `${cur.name} thumb ${idx+1}`; img.loading = "lazy";
+    img.onclick = ()=> show(idx);
+    film.appendChild(img);
+  });
+}
+
+// フルスクリーン切替（最大化）
+fsBtn.onclick = async ()=>{
+  try{
+    if (!document.fullscreenElement){
+      await viewer.requestFullscreen();
+      fsBtn.textContent = "戻す";
+    }else{
+      await document.exitFullscreen();
+      fsBtn.textContent = "最大化";
+    }
+  }catch(e){ /* 失敗しても無視 */ }
+};
+
+closeBtn.onclick = closeModal;
+modal.addEventListener("click", (e)=> { if (e.target === modal) closeModal(); });
+document.addEventListener("keydown", (e)=>{
+  if (!modal.classList.contains("open")) return;
+  if (e.key === "Escape") closeModal();
+  if (e.key === "ArrowLeft") show(cur.i - 1);
+  if (e.key === "ArrowRight") show(cur.i + 1);
+});
+prevBtn.onclick = ()=> show(cur.i - 1);
+nextBtn.onclick = ()=> show(cur.i + 1);
+</script>
+</body>
+</html>
